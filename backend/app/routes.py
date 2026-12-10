@@ -14,17 +14,14 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import text
 
-<<<<<<< Updated upstream
 from app.access import (
     Actor,
     authenticated,
     fingerprint,
     hash_password,
+    rate_limit,
     verify_password,
 )
-=======
-from app.access import Actor, authenticated, rate_limit
->>>>>>> Stashed changes
 from app.intake import LeadInput, Receipt, ingest
 from app.providers.store import usage
 from app.services.reports import ReportDocument, render_pdf

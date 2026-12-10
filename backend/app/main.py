@@ -51,19 +51,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await engine.dispose()
 
 
-<<<<<<< Updated upstream
-app = FastAPI(title="VE Intelligence", version="0.1.0", lifespan=lifespan)
-_origins = [o.strip() for o in Settings().allowed_origins.split(",") if o.strip()]
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_origins,
-    allow_origin_regex=r"https://.*\.vercel\.app",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-app.include_router(router)
-=======
 def build_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or Settings()
     application = FastAPI(title="VE Intelligence", version="0.1.0", lifespan=lifespan)
@@ -82,7 +69,6 @@ def build_app(settings: Settings | None = None) -> FastAPI:
             ],
         )
     application.include_router(router)
->>>>>>> Stashed changes
 
     @application.get("/api/v1/health/live")
     async def live() -> dict[str, str]:
@@ -107,6 +93,9 @@ def build_app(settings: Settings | None = None) -> FastAPI:
         )
 
     return application
+
+
+app = build_app()
 
 
 async def database_ready(request: Request) -> bool:

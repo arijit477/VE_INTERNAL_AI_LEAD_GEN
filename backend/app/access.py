@@ -3,11 +3,8 @@
 import argparse
 import asyncio
 import hashlib
-<<<<<<< Updated upstream
 import hmac
-=======
 import logging
->>>>>>> Stashed changes
 import secrets
 import time
 from collections import defaultdict, deque
@@ -22,9 +19,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.settings import Settings
 
-<<<<<<< Updated upstream
 PBKDF2_ITERATIONS = 600_000
-=======
 logger = logging.getLogger(__name__)
 
 
@@ -71,7 +66,6 @@ async def rate_limit(request: Request) -> None:
             "Rate limit exceeded; retry shortly",
             headers={"Retry-After": str(retry_after)},
         )
->>>>>>> Stashed changes
 
 
 class Actor(BaseModel):
