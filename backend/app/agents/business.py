@@ -13,8 +13,7 @@ from app.providers.contracts import CompanyRequest
 from app.providers.llm.providers import (
     DisabledLLMProvider,
     EvidenceSnippet,
-    GeminiFreeProvider,
-    OllamaProvider,
+    LLMProvider,
     validate_citations,
 )
 
@@ -69,7 +68,7 @@ class BusinessActivityReport(BaseModel):
     claims: list[ExtractedClaim] = Field(default_factory=list)
 
 
-LLMClient = OllamaProvider | GeminiFreeProvider | DisabledLLMProvider
+LLMClient = LLMProvider
 
 
 class BusinessActivityInvestigator:
@@ -257,6 +256,7 @@ class BusinessActivityInvestigator:
             status = str(item.get("status", "inferred")).strip()
             if status not in {"self_reported", "corroborated", "inferred"}:
                 status = "inferred"
+            model_used = str(getattr(self.llm, "last_used_name", self.llm.name))
             report.claims.append(
                 ExtractedClaim(
                     subject_entity=company_name,
@@ -266,6 +266,6 @@ class BusinessActivityInvestigator:
                     status=status,
                     supporting_evidence_ids=cited,
                     rationale=str(item.get("rationale", "Extracted from cited evidence."))[:400],
-                    extraction_model=self.llm.name,
+                    extraction_model=model_used,
                 )
             )

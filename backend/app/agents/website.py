@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from app.providers.adapters import RDAP
 from app.providers.contracts import CompanyRequest, Failure, Outcome
-from app.providers.network import PublicHTTP, target
+from app.providers.network import MAX_BYTES, PublicHTTP, target
 
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 COPYRIGHT_RE = re.compile(
@@ -329,6 +329,11 @@ class WebsiteInvestigator:
                 sitemap_url,
                 {"application/xml", "text/xml", "text/plain"},
             )
+            if len(page.body) > MAX_BYTES:
+                return
+            head = page.body[:4096].upper()
+            if b"<!DOCTYPE" in head or b"<!ENTITY" in head:
+                return
             root = ElementTree.fromstring(page.body)
             locs: list[str] = []
             for elem in root.iter():

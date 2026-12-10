@@ -153,6 +153,13 @@ class Hosted:
             check_status(response.status_code, response.headers)
             if response.headers.get("content-encoding", "identity") != "identity":
                 raise Failure(Outcome.INVALID)
+            raw_len = response.headers.get("content-length")
+            if raw_len is not None:
+                try:
+                    if int(raw_len) > MAX_BYTES:
+                        raise Failure(Outcome.INVALID)
+                except ValueError as exc:
+                    raise Failure(Outcome.INVALID) from exc
             data = bytearray()
             async for chunk in response.aiter_bytes(chunk_size=16384):
                 if len(data) + len(chunk) > MAX_BYTES:

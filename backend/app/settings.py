@@ -33,11 +33,17 @@ class Settings(BaseSettings):
             raise ValueError("Only free provider mode is supported")
         return value
 
+    allowed_origins: str = "http://127.0.0.1:5173"
+    api_rate_limit_per_minute: int = Field(default=60, ge=1, le=10000)
     tavily_api_key: SecretStr = SecretStr("")
     firecrawl_api_key: SecretStr = SecretStr("")
     companies_house_api_key: SecretStr = SecretStr("")
     sec_user_agent: str = "VEIntelligence/0.1 (research@example.com)"
     llm_provider: str = "disabled"
+    groq_api_key: SecretStr = SecretStr("")
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str = ""
+    groq_fallback_model: str = ""
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = ""
     gemini_api_key: SecretStr = SecretStr("")

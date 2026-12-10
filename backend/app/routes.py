@@ -14,6 +14,7 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import text
 
+<<<<<<< Updated upstream
 from app.access import (
     Actor,
     authenticated,
@@ -21,6 +22,9 @@ from app.access import (
     hash_password,
     verify_password,
 )
+=======
+from app.access import Actor, authenticated, rate_limit
+>>>>>>> Stashed changes
 from app.intake import LeadInput, Receipt, ingest
 from app.providers.store import usage
 from app.services.reports import ReportDocument, render_pdf
@@ -66,7 +70,7 @@ LEAD_FIELDS = """SELECT l.id,l.company_id,l.company_name,l.country,l.website,l.b
     j.id AS job_id,j.status FROM leads l JOIN research_jobs j ON j.lead_id=l.id"""
 
 
-@router.post("/leads", status_code=202)
+@router.post("/leads", status_code=202, dependencies=[Depends(rate_limit)])
 async def submit(
     lead: LeadInput,
     request: Request,
@@ -147,7 +151,7 @@ class JobActionResponse(BaseModel):
     status: str
 
 
-@router.post("/research/{job_id}/retry", status_code=202)
+@router.post("/research/{job_id}/retry", status_code=202, dependencies=[Depends(rate_limit)])
 async def retry_research(
     job_id: UUID, request: Request, user: User
 ) -> JobActionResponse:
@@ -183,7 +187,7 @@ async def retry_research(
     return JobActionResponse(job_id=job_id, status=new_status)
 
 
-@router.post("/research/{job_id}/cancel")
+@router.post("/research/{job_id}/cancel", dependencies=[Depends(rate_limit)])
 async def cancel_research(
     job_id: UUID, request: Request, user: User
 ) -> JobActionResponse:
@@ -205,7 +209,7 @@ async def cancel_research(
     return JobActionResponse(job_id=job_id, status=new_status)
 
 
-@router.get("/research/{job_id}/events")
+@router.get("/research/{job_id}/events", dependencies=[Depends(rate_limit)])
 async def research_events_sse(
     job_id: UUID,
     request: Request,
@@ -773,7 +777,7 @@ class FlagResolution(BaseModel):
     resolution_status: str
 
 
-@router.post("/risk/flags/{flag_id}/resolve")
+@router.post("/risk/flags/{flag_id}/resolve", dependencies=[Depends(rate_limit)])
 async def resolve_risk_flag(
     flag_id: UUID, body: FlagResolution, request: Request, user: User
 ) -> dict[str, object]:
@@ -864,6 +868,9 @@ async def admin_overview(request: Request, user: User) -> dict[str, object]:
         "config": {
             "free_only": cfg.free_only,
             "llm_provider": cfg.llm_provider,
+            "groq_configured": bool(cfg.groq_api_key.get_secret_value().strip()),
+            "groq_model": cfg.groq_model or None,
+            "groq_fallback_model": cfg.groq_fallback_model or None,
             "ollama_model": cfg.ollama_model or None,
             "search_credits_per_job": cfg.search_credits_per_job,
             "firecrawl_pages_per_job": cfg.firecrawl_pages_per_job,
@@ -902,6 +909,7 @@ async def crm_outbox_list(request: Request, user: User) -> list[dict[str, object
 @router.post(
     "/webhooks/crm",
     status_code=202,
+    dependencies=[Depends(rate_limit)],
     openapi_extra={
         "requestBody": {
             "required": True,

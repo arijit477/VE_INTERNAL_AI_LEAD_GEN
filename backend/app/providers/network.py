@@ -169,6 +169,13 @@ class PublicHTTP:
                     != "identity"
                 ):
                     raise Failure(Outcome.BLOCKED)
+                raw_len = res.headers.get("content-length")
+                if raw_len is not None:
+                    try:
+                        if int(raw_len) > MAX_BYTES:
+                            raise Failure(Outcome.BLOCKED)
+                    except ValueError as exc:
+                        raise Failure(Outcome.BLOCKED) from exc
                 async for chunk in res.aiter_bytes(chunk_size=16384):
                     if len(data) + len(chunk) > MAX_BYTES:
                         raise Failure(Outcome.BLOCKED)

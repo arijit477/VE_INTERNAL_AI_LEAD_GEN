@@ -3,8 +3,14 @@
 import argparse
 import asyncio
 import hashlib
+<<<<<<< Updated upstream
 import hmac
+=======
+import logging
+>>>>>>> Stashed changes
 import secrets
+import time
+from collections import defaultdict, deque
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -16,7 +22,56 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.settings import Settings
 
+<<<<<<< Updated upstream
 PBKDF2_ITERATIONS = 600_000
+=======
+logger = logging.getLogger(__name__)
+
+
+class RateLimiter:
+    """Bounded in-memory sliding-window rate limiter for sensitive API routes."""
+
+    def __init__(self, limit_per_minute: int, window_seconds: float = 60.0):
+        self.limit = max(1, limit_per_minute)
+        self.window = max(1.0, window_seconds)
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+
+    def check(self, key: str) -> tuple[bool, int]:
+        now = time.monotonic()
+        cutoff = now - self.window
+        if key not in self._hits and len(self._hits) >= 10_000:
+            self._hits.clear()
+        bucket = self._hits[key]
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+        if len(bucket) >= self.limit:
+            retry_after = max(1, int(bucket[0] + self.window - now) + 1)
+            return False, retry_after
+        bucket.append(now)
+        return True, 0
+
+
+async def rate_limit(request: Request) -> None:
+    limiter: RateLimiter | None = getattr(request.app.state, "rate_limiter", None)
+    if limiter is None:
+        return
+    auth_header = request.headers.get("authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        subject = fingerprint(auth_header[7:].strip())[:16]
+    elif request.client and request.client.host:
+        subject = request.client.host
+    else:
+        subject = "anonymous"
+    key = f"{request.url.path}:{subject}"
+    allowed, retry_after = limiter.check(key)
+    if not allowed:
+        logger.warning("API rate limit exceeded path=%s subject=%s", request.url.path, subject)
+        raise HTTPException(
+            429,
+            "Rate limit exceeded; retry shortly",
+            headers={"Retry-After": str(retry_after)},
+        )
+>>>>>>> Stashed changes
 
 
 class Actor(BaseModel):
@@ -77,6 +132,7 @@ async def authenticated(
             )
             if row:
                 return Actor.model_validate(row)
+    logger.warning("Rejected unauthenticated API request path=%s", request.url.path)
     raise HTTPException(
         401, "Valid access token required", headers={"WWW-Authenticate": "Bearer"}
     )

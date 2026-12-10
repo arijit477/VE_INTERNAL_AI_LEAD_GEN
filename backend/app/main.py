@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.access import RateLimiter
 from app.routes import router
 from app.settings import Settings
 
@@ -25,6 +26,15 @@ class Readiness(BaseModel):
     checked_at: datetime
 
 
+def parse_allowed_origins(raw: str) -> list[str]:
+    """Parse explicit non-wildcard CORS origins from configuration."""
+    return [
+        origin.strip().rstrip("/")
+        for origin in raw.split(",")
+        if origin.strip() and origin.strip() != "*"
+    ]
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = Settings()
@@ -33,6 +43,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.engine = engine
     app.state.settings = settings
     app.state.redis = redis
+    app.state.rate_limiter = RateLimiter(settings.api_rate_limit_per_minute)
     try:
         yield
     finally:
@@ -40,6 +51,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await engine.dispose()
 
 
+<<<<<<< Updated upstream
 app = FastAPI(title="VE Intelligence", version="0.1.0", lifespan=lifespan)
 _origins = [o.strip() for o in Settings().allowed_origins.split(",") if o.strip()]
 app.add_middleware(
@@ -51,11 +63,50 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(router)
+=======
+def build_app(settings: Settings | None = None) -> FastAPI:
+    cfg = settings or Settings()
+    application = FastAPI(title="VE Intelligence", version="0.1.0", lifespan=lifespan)
+    origins = parse_allowed_origins(cfg.allowed_origins)
+    if origins:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=[
+                "Authorization",
+                "Content-Type",
+                "Idempotency-Key",
+                "Last-Event-ID",
+            ],
+        )
+    application.include_router(router)
+>>>>>>> Stashed changes
 
+    @application.get("/api/v1/health/live")
+    async def live() -> dict[str, str]:
+        return {"status": "live"}
 
-@app.get("/api/v1/health/live")
-async def live() -> dict[str, str]:
-    return {"status": "live"}
+    @application.get(
+        "/api/v1/health/ready",
+        response_model=Readiness,
+        responses={503: {"model": Readiness}},
+    )
+    async def ready(request: Request, response: Response) -> Readiness:
+        database, queue = await asyncio.gather(
+            database_ready(request), queue_ready(request)
+        )
+        healthy = database and queue
+        response.status_code = 200 if healthy else 503
+        return Readiness(
+            status="ready" if healthy else "degraded",
+            database=database,
+            queue=queue,
+            checked_at=datetime.now(UTC),
+        )
+
+    return application
 
 
 async def database_ready(request: Request) -> bool:
@@ -75,10 +126,4 @@ async def queue_ready(request: Request) -> bool:
         return False
 
 
-@app.get("/api/v1/health/ready", response_model=Readiness, responses={503: {"model": Readiness}})
-async def ready(request: Request, response: Response) -> Readiness:
-    database, queue = await asyncio.gather(database_ready(request), queue_ready(request))
-    healthy = database and queue
-    response.status_code = 200 if healthy else 503
-    return Readiness(status="ready" if healthy else "degraded", database=database,
-                     queue=queue, checked_at=datetime.now(UTC))
+app = build_app()
