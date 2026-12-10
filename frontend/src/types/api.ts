@@ -1,6 +1,17 @@
 export interface Actor {
   id: string
+  username: string
   role: 'admin' | 'analyst' | 'sales' | 'read-only'
+}
+
+export interface AuthStatus {
+  has_users: boolean
+}
+
+export interface AuthSession {
+  access_token: string
+  token_type: string
+  user: Actor
 }
 
 export interface OverviewMetrics {

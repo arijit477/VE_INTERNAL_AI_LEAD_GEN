@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import secrets
 import time
 from collections.abc import AsyncIterator
 from datetime import datetime
@@ -10,10 +11,16 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import text
 
-from app.access import Actor, authenticated
+from app.access import (
+    Actor,
+    authenticated,
+    fingerprint,
+    hash_password,
+    verify_password,
+)
 from app.intake import LeadInput, Receipt, ingest
 from app.providers.store import usage
 from app.services.reports import ReportDocument, render_pdf
@@ -427,6 +434,141 @@ async def get_report_pdf(
 @router.get("/auth/me")
 async def auth_me(user: User) -> Actor:
     return user
+
+
+class AuthStatus(BaseModel):
+    has_users: bool
+
+
+class CredentialsInput(BaseModel):
+    username: str = Field(min_length=2, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
+    password: str = Field(min_length=8, max_length=128)
+
+
+class AuthSession(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: Actor
+
+
+class CreateUserInput(CredentialsInput):
+    role: str = Field(pattern=r"^(admin|analyst|sales|read-only)$")
+
+
+@router.get("/auth/status")
+async def auth_status(request: Request) -> AuthStatus:
+    async with request.app.state.engine.connect() as conn:
+        count = await conn.scalar(text("SELECT count(*) FROM users WHERE active"))
+    return AuthStatus(has_users=bool(count and int(count) > 0))
+
+
+@router.post("/auth/bootstrap", status_code=201)
+async def auth_bootstrap(body: CredentialsInput, request: Request) -> AuthSession:
+    token = secrets.token_urlsafe(32)
+    pw_hash = hash_password(body.password)
+    uid = uuid4()
+    async with request.app.state.engine.begin() as conn:
+        count = await conn.scalar(text("SELECT count(*) FROM users"))
+        if count and int(count) > 0:
+            raise HTTPException(
+                403, "Workspace already initialized; sign in with an existing account"
+            )
+        await conn.execute(
+            text(
+                """INSERT INTO users (id, username, role, token_hash, password_hash, last_login_at)
+                   VALUES (:id, :name, 'admin', :thash, :phash, now())"""
+            ),
+            {
+                "id": uid,
+                "name": body.username,
+                "thash": fingerprint(token),
+                "phash": pw_hash,
+            },
+        )
+    return AuthSession(
+        access_token=token,
+        user=Actor(id=uid, username=body.username, role="admin"),
+    )
+
+
+@router.post("/auth/login")
+async def auth_login(body: CredentialsInput, request: Request) -> AuthSession:
+    async with request.app.state.engine.begin() as conn:
+        row = (
+            (
+                await conn.execute(
+                    text(
+                        """SELECT id, username, role, password_hash, active
+                           FROM users WHERE username = :name"""
+                    ),
+                    {"name": body.username},
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if (
+            not row
+            or not row["active"]
+            or not verify_password(body.password, row["password_hash"])
+        ):
+            raise HTTPException(401, "Invalid username or password")
+        token = secrets.token_urlsafe(32)
+        await conn.execute(
+            text(
+                """UPDATE users
+                   SET token_hash = :thash, last_login_at = now()
+                   WHERE id = :id"""
+            ),
+            {"id": row["id"], "thash": fingerprint(token)},
+        )
+    return AuthSession(
+        access_token=token,
+        user=Actor(id=row["id"], username=row["username"], role=row["role"]),
+    )
+
+
+@router.post("/auth/logout")
+async def auth_logout(request: Request, user: User) -> dict[str, str]:
+    revoked = fingerprint(secrets.token_urlsafe(32))
+    async with request.app.state.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE users SET token_hash = :thash WHERE id = :id"),
+            {"id": user.id, "thash": revoked},
+        )
+    return {"status": "signed_out"}
+
+
+@router.post("/admin/users", status_code=201)
+async def create_user_account(
+    body: CreateUserInput, request: Request, user: User
+) -> dict[str, object]:
+    if user.role != "admin":
+        raise HTTPException(403, "Only admins can create user accounts")
+    token = secrets.token_urlsafe(32)
+    pw_hash = hash_password(body.password)
+    uid = uuid4()
+    async with request.app.state.engine.begin() as conn:
+        existing = await conn.scalar(
+            text("SELECT id FROM users WHERE username = :name"),
+            {"name": body.username},
+        )
+        if existing:
+            raise HTTPException(409, "Username already exists")
+        await conn.execute(
+            text(
+                """INSERT INTO users (id, username, role, token_hash, password_hash)
+                   VALUES (:id, :name, :role, :thash, :phash)"""
+            ),
+            {
+                "id": uid,
+                "name": body.username,
+                "role": body.role,
+                "thash": fingerprint(token),
+                "phash": pw_hash,
+            },
+        )
+    return {"id": str(uid), "username": body.username, "role": body.role}
 
 
 @router.get("/analytics/overview")

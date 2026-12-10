@@ -1,6 +1,8 @@
 import type {
   Actor,
   AdminOverview,
+  AuthSession,
+  AuthStatus,
   CompanyIntelligence,
   CompanySummary,
   Lead,
@@ -150,6 +152,26 @@ export async function streamResearchEvents(
 }
 
 export const api = {
+  authStatus: () => apiFetch<AuthStatus>('/auth/status'),
+  bootstrap: (username: string, password: string) =>
+    apiFetch<AuthSession>('/auth/bootstrap', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  login: (username: string, password: string) =>
+    apiFetch<AuthSession>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  logout: () =>
+    apiFetch<{ status: string }>('/auth/logout', {
+      method: 'POST',
+    }),
+  createUser: (username: string, password: string, role: string) =>
+    apiFetch<{ id: string; username: string; role: string }>('/admin/users', {
+      method: 'POST',
+      body: JSON.stringify({ username, password, role }),
+    }),
   me: () => apiFetch<Actor>('/auth/me'),
   overview: () => apiFetch<OverviewMetrics>('/analytics/overview'),
   leads: (offset = 0, limit = 50) =>

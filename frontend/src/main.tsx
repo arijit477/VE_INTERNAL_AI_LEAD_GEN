@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { Layout } from './components/Layout'
 import { ToastProvider } from './components/Toast'
+import { PageLoader } from './components/Ui'
 import { OverviewPage } from './features/OverviewPage'
 import { LeadsPage } from './features/LeadsPage'
 import { ResearchPage } from './features/ResearchPage'
@@ -15,18 +16,63 @@ import { ReportsPage } from './features/ReportsPage'
 import { ProvidersPage } from './features/ProvidersPage'
 import { AdminPage } from './features/AdminPage'
 import { HealthPage } from './features/HealthPage'
+import { LoginPage } from './features/LoginPage'
+import { api, getToken, setToken } from './lib/api'
 import './styles.css'
 
 const queryClient = new QueryClient()
 
 function App() {
   const [searchQuery, setSearchQuery] = useState('')
+  const [hasToken, setHasToken] = useState(() => Boolean(getToken()))
+
+  const meQuery = useQuery({
+    queryKey: ['auth-me'],
+    queryFn: api.me,
+    enabled: hasToken,
+    retry: false,
+  })
+
+  if (!hasToken) {
+    return (
+      <LoginPage
+        onAuthenticated={() => {
+          setHasToken(true)
+          void queryClient.invalidateQueries()
+        }}
+      />
+    )
+  }
+
+  if (meQuery.isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
+        <PageLoader label="Verifying session…" />
+      </div>
+    )
+  }
+
+  if (meQuery.isError || !meQuery.data) {
+    setToken('')
+    return (
+      <LoginPage
+        onAuthenticated={() => {
+          setHasToken(true)
+          void queryClient.invalidateQueries()
+        }}
+      />
+    )
+  }
 
   return (
     <Layout
+      user={meQuery.data}
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
-      onTokenSaved={() => void queryClient.invalidateQueries()}
+      onSignedOut={() => {
+        setHasToken(false)
+        queryClient.clear()
+      }}
     >
       <Routes>
         <Route path="/" element={<OverviewPage />} />

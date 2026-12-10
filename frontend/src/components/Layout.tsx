@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
@@ -8,7 +7,7 @@ import {
   Cpu,
   FileText,
   Inbox,
-  KeyRound,
+  LogOut,
   Menu,
   Moon,
   Search,
@@ -19,9 +18,10 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react'
-import { api, getToken, setToken } from '../lib/api'
+import { api, setToken } from '../lib/api'
 import { StatusBadge } from './Ui'
 import { useToast } from './Toast'
+import type { Actor } from '../types/api'
 
 const NAV_ITEMS = [
   { to: '/', label: 'Overview', icon: BarChart3 },
@@ -37,32 +37,25 @@ const NAV_ITEMS = [
 ]
 
 export function Layout({
+  user,
   searchQuery,
   onSearchChange,
-  onTokenSaved,
+  onSignedOut,
   children,
 }: {
+  user: Actor
   searchQuery: string
   onSearchChange: (q: string) => void
-  onTokenSaved: () => void
+  onSignedOut: () => void
   children: ReactNode
 }) {
   const [dark, setDark] = useState(localStorage.getItem('theme') === 'dark')
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [tokenInput, setTokenInput] = useState(getToken())
-  const [showTokenBox, setShowTokenBox] = useState(!getToken())
   const searchRef = useRef<HTMLInputElement>(null)
   const location = useLocation()
   const navigate = useNavigate()
   const { notify } = useToast()
-
-  const meQuery = useQuery({
-    queryKey: ['auth-me'],
-    queryFn: api.me,
-    enabled: Boolean(getToken()),
-    retry: false,
-  })
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -74,6 +67,17 @@ export function Layout({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  async function handleSignOut() {
+    try {
+      await api.logout()
+    } catch {
+      // clear local token regardless
+    }
+    setToken('')
+    notify('Signed out', 'info')
+    onSignedOut()
+  }
 
   const activeNav = NAV_ITEMS.find((item) =>
     item.to === '/'
@@ -143,7 +147,6 @@ export function Layout({
   return (
     <div className={dark ? 'dark' : ''}>
       <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-        {/* Desktop Sidebar */}
         <aside
           className={`${
             collapsed ? 'w-16' : 'w-56'
@@ -152,7 +155,6 @@ export function Layout({
           {sidebarContent(false)}
         </aside>
 
-        {/* Mobile Drawer */}
         {mobileOpen && (
           <div className="fixed inset-0 z-40 flex md:hidden">
             <div
@@ -212,46 +214,23 @@ export function Layout({
                 />
               </form>
 
-              {meQuery.data && <StatusBadge status={meQuery.data.role} />}
+              <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800">
+                <span className="font-medium text-slate-700 dark:text-slate-200">
+                  {user.username || 'Operator'}
+                </span>
+                <StatusBadge status={user.role} />
+              </div>
 
               <button
                 type="button"
-                onClick={() => setShowTokenBox(!showTokenBox)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                onClick={() => void handleSignOut()}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                <KeyRound size={14} />
-                {getToken() ? 'Token Set' : 'Set API Token'}
+                <LogOut size={13} />
+                Sign out
               </button>
             </div>
           </header>
-
-          {showTokenBox && (
-            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-100 px-6 py-2 text-xs dark:border-slate-800 dark:bg-slate-900/80">
-              <label htmlFor="ve-api-token" className="font-medium">
-                Bearer Token:
-              </label>
-              <input
-                id="ve-api-token"
-                type="password"
-                value={tokenInput}
-                onChange={(e) => setTokenInput(e.target.value)}
-                placeholder="Paste personal access token from windows.py create-user"
-                className="w-80 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  setToken(tokenInput)
-                  onTokenSaved()
-                  setShowTokenBox(false)
-                  notify(tokenInput.trim() ? 'API token saved' : 'API token cleared', 'info')
-                }}
-                className="rounded bg-slate-900 px-3 py-1 font-medium text-white hover:bg-slate-800 dark:bg-sky-700"
-              >
-                Save Token
-              </button>
-            </div>
-          )}
 
           <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
             <div key={location.pathname} className="animate-fade-in">
