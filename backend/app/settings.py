@@ -6,7 +6,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
     database_url: str = "postgresql+asyncpg://localhost/ve_intelligence"
     redis_url: str = "redis://127.0.0.1:6379/0"
-    allowed_origins: str = "http://127.0.0.1:5173,http://127.0.0.1:8081"
+    allowed_origins: str = (
+        "http://127.0.0.1:5173,http://127.0.0.1:8081,"
+        "https://aileadgen-three.vercel.app,https://ve-internal-ai-lead-gen.onrender.com"
+    )
     crm_webhook_secret: SecretStr = SecretStr("")
     crm_sandbox_mode: bool = True
     crm_callback_url: str = ""
