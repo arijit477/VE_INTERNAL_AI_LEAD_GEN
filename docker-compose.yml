@@ -1,0 +1,89 @@
+x-provider-settings: &provider-settings
+  FREE_ONLY: ${FREE_ONLY:-true}
+  TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+  FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
+  TAVILY_FREE_PLAN_CONFIRMED: ${TAVILY_FREE_PLAN_CONFIRMED:-false}
+  FIRECRAWL_FREE_PLAN_CONFIRMED: ${FIRECRAWL_FREE_PLAN_CONFIRMED:-false}
+  TAVILY_MONTHLY_LIMIT: ${TAVILY_MONTHLY_LIMIT:-0}
+  FIRECRAWL_MONTHLY_LIMIT: ${FIRECRAWL_MONTHLY_LIMIT:-0}
+  SEARCH_CREDITS_PER_JOB: ${SEARCH_CREDITS_PER_JOB:-8}
+  FIRECRAWL_PAGES_PER_JOB: ${FIRECRAWL_PAGES_PER_JOB:-5}
+  WEBSITE_CACHE_DAYS: ${WEBSITE_CACHE_DAYS:-7}
+  DOMAIN_CACHE_DAYS: ${DOMAIN_CACHE_DAYS:-30}
+  REPUTATION_CACHE_DAYS: ${REPUTATION_CACHE_DAYS:-3}
+  PROVIDER_TIMEOUT_SECONDS: ${PROVIDER_TIMEOUT_SECONDS:-10}
+services:
+  database:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ve_intelligence
+      POSTGRES_USER: ve
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a local alphanumeric password in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ve -d ve_intelligence"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  migrate:
+    build: ./backend
+    environment: &backend-env
+      DATABASE_URL: postgresql+asyncpg://ve:${POSTGRES_PASSWORD}@database/ve_intelligence
+      REDIS_URL: redis://redis:6379/0
+    command: ["/srv/.venv/bin/alembic", "upgrade", "head"]
+    depends_on:
+      database:
+        condition: service_healthy
+  api:
+    build: ./backend
+    environment:
+      <<: [*backend-env, *provider-settings]
+      CRM_WEBHOOK_SECRET: ${CRM_WEBHOOK_SECRET:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/ready', timeout=5)"]
+      interval: 5s
+      timeout: 6s
+      retries: 15
+  dispatcher:
+    build: ./backend
+    environment: *backend-env
+    command: ["/srv/.venv/bin/python", "-m", "app.delivery"]
+    depends_on: &worker-deps
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+  worker:
+    build: ./backend
+    environment:
+      <<: [*backend-env, *provider-settings]
+    command: ["/srv/.venv/bin/celery", "-A", "app.delivery:celery", "worker", "--concurrency=2"]
+    depends_on: *worker-deps
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  postgres_data:
+  redis_data:

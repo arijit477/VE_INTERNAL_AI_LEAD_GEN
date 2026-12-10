@@ -1,0 +1,47 @@
+name: Verify
+on: [push, pull_request]
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: isolatedCiOnly
+      DATABASE_URL: postgresql+asyncpg://ve:isolatedCiOnly@127.0.0.1:55432/postgres
+      REDIS_URL: redis://127.0.0.1:56379/0
+      VE_INTEGRATION_TEST: '1'
+    services:
+      test-db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ve
+          POSTGRES_PASSWORD: isolatedCiOnly
+        ports: ['55432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 12
+      test-redis:
+        image: redis:7-alpine
+        ports: ['56379:6379']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - working-directory: backend
+        run: |
+          uv sync --locked --python 3.11
+          uv run ruff check .
+          uv run mypy app tests
+          uv run pytest -q
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+      - run: docker compose up --build --wait
+      - run: |
+          curl -fsS http://127.0.0.1:8080/
+          curl -fsS http://127.0.0.1:8080/api/v1/health/ready
+      - if: always()
+        run: docker compose down

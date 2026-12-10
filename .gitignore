@@ -1,0 +1,12 @@
+.venv/
+.uv-cache/
+.npm-cache/
+node_modules/
+dist/
+.env
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.tsbuildinfo
+.local/
