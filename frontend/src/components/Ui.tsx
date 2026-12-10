@@ -1,4 +1,9 @@
 import type { ReactNode } from 'react'
+import { Loader2 } from 'lucide-react'
+
+export function Spinner({ size = 14, className = '' }: { size?: number; className?: string }) {
+  return <Loader2 size={size} className={`animate-spin ${className}`} aria-hidden="true" />
+}
 
 export function StatusBadge({ status }: { status: string }) {
   const norm = status.toLowerCase()
@@ -46,7 +51,7 @@ export function ScoreCard({
       </div>
       <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
         <div
-          className="h-full rounded-full bg-sky-700 dark:bg-sky-500"
+          className="h-full rounded-full bg-sky-700 transition-all duration-500 ease-out dark:bg-sky-500"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -101,13 +106,32 @@ export function EmptyState({
 
 export function LoadingSkeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="space-y-2" aria-busy="true" aria-label="Loading">
-      {Array.from({ length: rows }).map((_, idx) => (
-        <div
-          key={idx}
-          className="h-10 animate-pulse rounded bg-slate-200 dark:bg-slate-800"
-        />
-      ))}
+    <div className="animate-fade-in space-y-4" aria-busy="true" aria-label="Loading">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, idx) => (
+          <div
+            key={idx}
+            className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="skeleton-shimmer h-3 w-20 rounded" />
+            <div className="skeleton-shimmer mt-3 h-7 w-16 rounded" />
+          </div>
+        ))}
+      </div>
+      <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-2.5 dark:border-slate-800 dark:bg-slate-900">
+        {Array.from({ length: rows }).map((_, idx) => (
+          <div key={idx} className="skeleton-shimmer h-9 w-full rounded" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function PageLoader({ label = 'Loading intelligence…' }: { label?: string }) {
+  return (
+    <div className="flex min-h-[240px] flex-col items-center justify-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+      <Spinner size={24} className="text-sky-700 dark:text-sky-400" />
+      <span>{label}</span>
     </div>
   )
 }

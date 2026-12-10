@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
-import { EmptyState, ErrorBanner, LoadingSkeleton, StatusBadge } from '../components/Ui'
+import { EmptyState, ErrorBanner, LoadingSkeleton, Spinner, StatusBadge } from '../components/Ui'
 import { useToast } from '../components/Toast'
 
 const PAGE_SIZE = 20
@@ -185,8 +185,9 @@ export function LeadsPage({ searchQuery }: { searchQuery: string }) {
           <button
             type="submit"
             disabled={createMutation.isPending}
-            className="rounded bg-slate-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-sky-700"
+            className="inline-flex items-center justify-center gap-1.5 rounded bg-slate-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-sky-700"
           >
+            {createMutation.isPending && <Spinner size={14} />}
             {createMutation.isPending ? 'Queueing…' : 'Queue Lead'}
           </button>
           {(formError || createMutation.isError) && (

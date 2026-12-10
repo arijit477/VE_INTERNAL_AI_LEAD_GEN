@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, streamResearchEvents, type StreamedEvent } from '../lib/api'
-import { EmptyState, ErrorBanner, LoadingSkeleton, StatusBadge } from '../components/Ui'
+import { EmptyState, ErrorBanner, LoadingSkeleton, Spinner, StatusBadge } from '../components/Ui'
 import { useToast } from '../components/Toast'
 
 const STAGES = [
@@ -162,16 +162,18 @@ export function ResearchPage() {
                 type="button"
                 onClick={() => retryMut.mutate()}
                 disabled={retryMut.isPending}
-                className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
+                className="inline-flex items-center gap-1.5 rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800"
               >
+                {retryMut.isPending && <Spinner size={12} />}
                 Retry Job
               </button>
               <button
                 type="button"
                 onClick={() => cancelMut.mutate()}
                 disabled={cancelMut.isPending}
-                className="rounded border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-800 hover:bg-red-100 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+                className="inline-flex items-center gap-1.5 rounded border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-800 hover:bg-red-100 disabled:opacity-50 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
               >
+                {cancelMut.isPending && <Spinner size={12} />}
                 Cancel Job
               </button>
             </div>
