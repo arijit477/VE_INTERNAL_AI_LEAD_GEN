@@ -34,15 +34,23 @@ export function ScoreCard({
   value: number | null | undefined
   subtitle: string
 }) {
+  const pct =
+    value === null || value === undefined ? 0 : Math.max(0, Math.min(100, value))
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+    <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
       <div className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
         {label}
       </div>
-      <div className="mt-1 text-2xl font-semibold text-slate-900 dark:text-slate-100">
+      <div className="tabular-nums mt-1 text-2xl font-semibold text-slate-900 dark:text-slate-100">
         {value === null || value === undefined ? 'Unknown' : `${value}/100`}
       </div>
-      <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{subtitle}</div>
+      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+        <div
+          className="h-full rounded-full bg-sky-700 dark:bg-sky-500"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">{subtitle}</div>
     </div>
   )
 }

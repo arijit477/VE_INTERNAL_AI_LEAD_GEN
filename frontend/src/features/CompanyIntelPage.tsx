@@ -328,7 +328,7 @@ export function CompanyIntelPage() {
           )}
         </div>
 
-        <aside className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <aside className="lg:sticky lg:top-6 lg:self-start rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
           <h2 className="text-sm font-semibold">Evidence Drawer</h2>
           {!selectedEvidence ? (
             <p className="mt-2 text-xs text-slate-500">

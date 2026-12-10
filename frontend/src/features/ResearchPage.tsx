@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
-import { api } from '../lib/api'
+import { api, streamResearchEvents, type StreamedEvent } from '../lib/api'
 import { EmptyState, ErrorBanner, LoadingSkeleton, StatusBadge } from '../components/Ui'
+import { useToast } from '../components/Toast'
 
 const STAGES = [
   'RECEIVED',
@@ -15,29 +16,89 @@ const STAGES = [
   'COMPLETED',
 ]
 
+const TERMINAL = new Set([
+  'COMPLETED',
+  'PARTIAL',
+  'NEEDS_REVIEW',
+  'FAILED',
+  'CANCELLED',
+])
+
 export function ResearchPage() {
   const { jobId } = useParams()
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const { notify } = useToast()
   const [manualId, setManualId] = useState(jobId ?? '')
+  const [streamEvents, setStreamEvents] = useState<StreamedEvent[]>([])
+  const [sseActive, setSseActive] = useState(false)
 
   const jobQuery = useQuery({
     queryKey: ['research-job', jobId],
     queryFn: () => api.job(jobId!),
     enabled: Boolean(jobId),
-    refetchInterval: 4000,
     retry: false,
   })
 
+  useEffect(() => {
+    setStreamEvents([])
+  }, [jobId])
+
+  useEffect(() => {
+    if (!jobId || !jobQuery.data) return
+    if (TERMINAL.has(jobQuery.data.status)) {
+      setSseActive(false)
+      return
+    }
+    const controller = new AbortController()
+    const initial = jobQuery.data.events
+    const lastId = initial.length > 0 ? initial[initial.length - 1].id : 0
+    setSseActive(true)
+    void streamResearchEvents(
+      jobId,
+      lastId,
+      (ev) => {
+        setStreamEvents((prev) =>
+          prev.some((x) => x.id === ev.id) ? prev : [...prev, ev]
+        )
+        if (TERMINAL.has(ev.kind)) {
+          setSseActive(false)
+          void qc.invalidateQueries({ queryKey: ['research-job', jobId] })
+        }
+      },
+      controller.signal
+    ).catch(() => {
+      setSseActive(false)
+    })
+    return () => controller.abort()
+  }, [jobId, jobQuery.data, qc])
+
   const retryMut = useMutation({
     mutationFn: () => api.retryJob(jobId!),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['research-job', jobId] }),
+    onSuccess: () => {
+      notify('Research job queued for retry', 'success')
+      void qc.invalidateQueries({ queryKey: ['research-job', jobId] })
+    },
+    onError: (err) => notify(err.message, 'error'),
   })
 
   const cancelMut = useMutation({
     mutationFn: () => api.cancelJob(jobId!),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['research-job', jobId] }),
+    onSuccess: () => {
+      notify('Research job cancelled', 'info')
+      void qc.invalidateQueries({ queryKey: ['research-job', jobId] })
+    },
+    onError: (err) => notify(err.message, 'error'),
   })
+
+  const mergedEvents = jobQuery.data
+    ? [
+        ...jobQuery.data.events,
+        ...streamEvents.filter(
+          (se) => !jobQuery.data!.events.some((je) => je.id === se.id)
+        ),
+      ]
+    : []
 
   return (
     <div className="space-y-6">
@@ -85,7 +146,13 @@ export function ResearchPage() {
               <div className="text-xs text-slate-500">Job {jobQuery.data!.id}</div>
               <div className="mt-1 flex items-center gap-2">
                 <StatusBadge status={jobQuery.data!.status} />
-                <span className="text-xs text-slate-500">
+                {sseActive && (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                    SSE Live
+                  </span>
+                )}
+                <span className="tabular-nums text-xs text-slate-500">
                   Created {new Date(jobQuery.data!.created_at).toLocaleString()}
                 </span>
               </div>
@@ -110,17 +177,11 @@ export function ResearchPage() {
             </div>
           </div>
 
-          {(retryMut.isError || cancelMut.isError) && (
-            <ErrorBanner
-              message={retryMut.error?.message || cancelMut.error?.message || 'Action failed'}
-            />
-          )}
-
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
             {STAGES.map((stage) => {
               const reached =
                 jobQuery.data!.status === stage ||
-                jobQuery.data!.events.some((ev) => ev.kind === stage)
+                mergedEvents.some((ev) => ev.kind === stage)
               return (
                 <div
                   key={stage}
@@ -139,11 +200,11 @@ export function ResearchPage() {
           <section className="rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
               <h2 className="text-sm font-semibold">
-                Event Timeline ({jobQuery.data!.events.length})
+                Event Timeline ({mergedEvents.length})
               </h2>
             </div>
             <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
-              {jobQuery.data!.events.map((ev) => (
+              {mergedEvents.map((ev) => (
                 <li key={ev.id} className="flex items-start justify-between gap-4 px-4 py-2.5">
                   <div>
                     <StatusBadge status={ev.kind} />
@@ -151,7 +212,7 @@ export function ResearchPage() {
                       {ev.message}
                     </span>
                   </div>
-                  <span className="shrink-0 text-xs text-slate-500">
+                  <span className="tabular-nums shrink-0 text-xs text-slate-500">
                     {new Date(ev.created_at).toLocaleTimeString()}
                   </span>
                 </li>

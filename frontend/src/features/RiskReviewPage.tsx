@@ -3,9 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { EmptyState, ErrorBanner, LoadingSkeleton, StatusBadge } from '../components/Ui'
+import { useToast } from '../components/Toast'
 
 export function RiskReviewPage() {
   const qc = useQueryClient()
+  const { notify } = useToast()
   const [severity, setSeverity] = useState('')
   const [status, setStatus] = useState('')
 
@@ -23,7 +25,11 @@ export function RiskReviewPage() {
       id: string
       resolution_status: 'open' | 'resolved' | 'dismissed'
     }) => api.resolveRiskFlag(id, resolution_status),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['risk-flags'] }),
+    onSuccess: (res) => {
+      notify(`Flag marked ${res.resolution_status}`, 'success')
+      void qc.invalidateQueries({ queryKey: ['risk-flags'] })
+    },
+    onError: (err) => notify(err.message, 'error'),
   })
 
   return (

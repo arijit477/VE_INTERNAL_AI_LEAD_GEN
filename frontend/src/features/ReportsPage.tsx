@@ -1,14 +1,32 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { api, downloadAuthenticated } from '../lib/api'
+import { X } from 'lucide-react'
+import { api, downloadAuthenticated, fetchAuthenticatedText } from '../lib/api'
 import { EmptyState, ErrorBanner, LoadingSkeleton, StatusBadge } from '../components/Ui'
+import { useToast } from '../components/Toast'
 
 export function ReportsPage() {
+  const { notify } = useToast()
+  const [preview, setPreview] = useState<{ title: string; body: string } | null>(null)
   const query = useQuery({
     queryKey: ['reports'],
     queryFn: api.reports,
     retry: false,
   })
+
+  async function openPreview(reportId: string, title: string, format: 'markdown' | 'json') {
+    try {
+      const path = format === 'markdown' ? `/reports/${reportId}/markdown` : `/reports/${reportId}`
+      const text = await fetchAuthenticatedText(path)
+      setPreview({
+        title,
+        body: format === 'json' ? JSON.stringify(JSON.parse(text), null, 2) : text,
+      })
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Preview failed', 'error')
+    }
+  }
 
   if (query.isLoading) return <LoadingSkeleton rows={4} />
   if (query.isError) {
@@ -35,12 +53,12 @@ export function ReportsPage() {
                 <th className="px-4 py-2.5">Routing</th>
                 <th className="px-4 py-2.5">Scores (V / R / O)</th>
                 <th className="px-4 py-2.5">Generated</th>
-                <th className="px-4 py-2.5">Export</th>
+                <th className="px-4 py-2.5">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {query.data!.map((rep) => (
-                <tr key={rep.id}>
+                <tr key={rep.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                   <td className="px-4 py-2.5 font-medium">
                     <Link
                       to={`/companies/${rep.company_id}`}
@@ -49,18 +67,31 @@ export function ReportsPage() {
                       {rep.company_name}
                     </Link>
                   </td>
-                  <td className="px-4 py-2.5 text-xs">v{rep.version}</td>
+                  <td className="tabular-nums px-4 py-2.5 text-xs">v{rep.version}</td>
                   <td className="px-4 py-2.5">
                     <StatusBadge status={rep.routing} />
                   </td>
-                  <td className="px-4 py-2.5 text-xs">
+                  <td className="tabular-nums px-4 py-2.5 text-xs">
                     {rep.verification_score ?? '—'} / {rep.risk_score ?? '—'} /{' '}
                     {rep.opportunity_score ?? '—'}
                   </td>
-                  <td className="px-4 py-2.5 text-xs text-slate-500">
+                  <td className="tabular-nums px-4 py-2.5 text-xs text-slate-500">
                     {new Date(rep.created_at).toLocaleString()}
                   </td>
                   <td className="px-4 py-2.5 text-xs space-x-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void openPreview(
+                          rep.id,
+                          `${rep.company_name} v${rep.version} (Markdown)`,
+                          'markdown'
+                        )
+                      }
+                      className="font-medium text-sky-700 hover:underline dark:text-sky-400"
+                    >
+                      Preview
+                    </button>
                     <button
                       type="button"
                       onClick={() =>
@@ -69,7 +100,7 @@ export function ReportsPage() {
                           `${rep.company_name}-v${rep.version}.pdf`
                         )
                       }
-                      className="font-medium text-sky-700 hover:underline dark:text-sky-400"
+                      className="font-medium text-slate-700 hover:underline dark:text-slate-300"
                     >
                       PDF
                     </button>
@@ -102,6 +133,31 @@ export function ReportsPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {preview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+        >
+          <div className="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-lg border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+              <h2 className="text-sm font-semibold">{preview.title}</h2>
+              <button
+                type="button"
+                aria-label="Close preview"
+                onClick={() => setPreview(null)}
+                className="rounded p-1 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <pre className="flex-1 overflow-auto p-4 text-xs leading-relaxed text-slate-800 dark:text-slate-200">
+              {preview.body}
+            </pre>
+          </div>
         </div>
       )}
     </div>

@@ -15,8 +15,15 @@ export function parseHealth(value: unknown): Health {
   return {status: value.status, database: value.database, queue: value.queue, checked_at: value.checked_at}
 }
 
+const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '').replace(
+  /\/$/,
+  ''
+)
+
 export async function getHealth(): Promise<Health> {
-  const response = await fetch('/api/v1/health/ready', {signal: AbortSignal.timeout(7000)})
+  const response = await fetch(`${API_BASE}/api/v1/health/ready`, {
+    signal: AbortSignal.timeout(7000),
+  })
   if (!response.ok && response.status !== 503) throw new Error('API unavailable')
   return parseHealth(await response.json())
 }

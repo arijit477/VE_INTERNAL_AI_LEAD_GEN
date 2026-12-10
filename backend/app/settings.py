@@ -6,12 +6,22 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
     database_url: str = "postgresql+asyncpg://localhost/ve_intelligence"
     redis_url: str = "redis://127.0.0.1:6379/0"
+    allowed_origins: str = "http://127.0.0.1:5173,http://127.0.0.1:8081"
     crm_webhook_secret: SecretStr = SecretStr("")
     crm_sandbox_mode: bool = True
     crm_callback_url: str = ""
     crm_callback_allowed_hosts: str = "127.0.0.1,localhost"
     task_queue: str = Field(default="ve.research", pattern=r"^[\w.-]{1,100}$")
     free_only: bool = True
+
+    @field_validator("database_url")
+    @classmethod
+    def async_postgres_driver(cls, value: str) -> str:
+        if value.startswith("postgres://"):
+            return "postgresql+asyncpg://" + value[len("postgres://") :]
+        if value.startswith("postgresql://"):
+            return "postgresql+asyncpg://" + value[len("postgresql://") :]
+        return value
 
     @field_validator("free_only")
     @classmethod

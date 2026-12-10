@@ -1,0 +1,89 @@
+services:
+  - type: web
+    name: ve-intelligence-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    preDeployCommand: alembic upgrade head
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health/live
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.11"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ve-intelligence-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: ve-intelligence-redis
+          property: connectionString
+      - key: FREE_ONLY
+        value: "true"
+      - key: CRM_SANDBOX_MODE
+        value: "true"
+      - key: LLM_PROVIDER
+        value: "disabled"
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: CRM_WEBHOOK_SECRET
+        generateValue: true
+
+  - type: worker
+    name: ve-intelligence-worker
+    runtime: python
+    rootDir: backend
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: celery -A app.delivery:celery worker --loglevel=info --concurrency=2
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.11"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ve-intelligence-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: ve-intelligence-redis
+          property: connectionString
+      - key: FREE_ONLY
+        value: "true"
+      - key: CRM_SANDBOX_MODE
+        value: "true"
+      - key: LLM_PROVIDER
+        value: "disabled"
+
+  - type: worker
+    name: ve-intelligence-dispatcher
+    runtime: python
+    rootDir: backend
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app.delivery
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.11"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ve-intelligence-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: ve-intelligence-redis
+          property: connectionString
+
+  - type: redis
+    name: ve-intelligence-redis
+    plan: free
+    ipAllowList: []
+
+databases:
+  - name: ve-intelligence-db
+    plan: free
+    databaseName: ve_intelligence
+    user: ve

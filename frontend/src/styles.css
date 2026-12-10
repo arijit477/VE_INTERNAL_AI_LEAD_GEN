@@ -1,2 +1,22 @@
 @import "tailwindcss";
-:root{font-family:Inter,"Segoe UI",sans-serif;color:#182942}*{box-sizing:border-box}body{margin:0}.shell{--bg:#f4f6fa;--surface:white;--ink:#1c2e47;--muted:#53667d;--line:#dce3ec;background:var(--bg);color:var(--ink);display:grid;grid-template-columns:224px 1fr;min-height:100vh}.dark{--bg:#121d2c;--surface:#1c2b40;--ink:#eff4ff;--muted:#b6c4d6;--line:#37475b}aside{background:#14253d;color:#f5f8ff;display:flex;flex-direction:column;padding:28px 18px;gap:42px}.brand{font-size:19px;font-weight:600;letter-spacing:-.04em}.brand b{background:#dbeafb;color:#17375c;padding:5px 7px;border-radius:5px;margin-right:4px}nav{display:grid;gap:8px}nav a,.theme,button{display:flex;align-items:center;gap:9px}nav a,.theme{font-size:14px;padding:10px 12px}nav a.active{background:#2b4260;border-radius:6px}.theme{margin-top:auto}main{padding:clamp(24px,5vw,76px);max-width:1200px;width:100%}header,.summary,.row{display:flex;align-items:center;gap:16px}header{justify-content:space-between;margin-bottom:32px}.crumb,small,.summary p{color:var(--muted);font-size:13px}h1{font-size:32px;letter-spacing:-.045em;font-weight:650}h2{font-size:17px;font-weight:600}button{cursor:pointer}header button{font-size:14px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 12px}button:disabled{opacity:.6}.summary,.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px}.summary{padding:24px;margin-bottom:26px;border-left:4px solid #4879af}.panel h2,.row{padding:18px 24px}.row{border-top:1px solid var(--line)}strong,small{display:block}.row strong{font-size:14px}.badge{margin-left:auto;border-radius:12px;padding:3px 10px;font-size:12px;background:#e6eaf0;color:#39495d}.good{background:#dbf3e6;color:#16583b}.issue{background:#fff0d3;color:#704300}:focus-visible{outline:3px solid #64a0ef;outline-offset:3px}@media(max-width:700px){.shell{grid-template-columns:1fr;align-content:start}aside{gap:14px;padding:16px}nav{display:flex}.theme{position:absolute;top:12px;right:12px}.row{padding:14px}main{padding:22px 16px}}
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+  }
+
+  :focus-visible {
+    outline: 2px solid #0284c7;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

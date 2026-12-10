@@ -14,6 +14,10 @@ import type {
 } from '../types/api'
 
 const TOKEN_KEY = 've_api_token'
+const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '').replace(
+  /\/$/,
+  ''
+)
 
 export function getToken(): string {
   return localStorage.getItem(TOKEN_KEY) ?? ''
@@ -44,7 +48,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   if (init?.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
-  const resp = await fetch(`/api/v1${path}`, {
+  const resp = await fetch(`${API_BASE}/api/v1${path}`, {
     ...init,
     headers,
     signal: init?.signal ?? AbortSignal.timeout(10000),
@@ -67,7 +71,7 @@ export async function downloadAuthenticated(
   filename: string
 ): Promise<void> {
   const token = getToken()
-  const resp = await fetch(`/api/v1${path}`, {
+  const resp = await fetch(`${API_BASE}/api/v1${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
   if (!resp.ok) {
@@ -82,6 +86,67 @@ export async function downloadAuthenticated(
   link.click()
   link.remove()
   URL.revokeObjectURL(url)
+}
+
+export async function fetchAuthenticatedText(path: string): Promise<string> {
+  const token = getToken()
+  const resp = await fetch(`${API_BASE}/api/v1${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    signal: AbortSignal.timeout(10000),
+  })
+  if (!resp.ok) {
+    throw new ApiError(resp.status, `Request failed (${resp.status})`)
+  }
+  return await resp.text()
+}
+
+export interface StreamedEvent {
+  id: number
+  kind: string
+  message: string
+  created_at: string
+}
+
+export async function streamResearchEvents(
+  jobId: string,
+  lastEventId: number,
+  onEvent: (ev: StreamedEvent) => void,
+  signal: AbortSignal
+): Promise<void> {
+  const token = getToken()
+  const headers: Record<string, string> = {}
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (lastEventId > 0) headers['Last-Event-ID'] = String(lastEventId)
+
+  const resp = await fetch(`${API_BASE}/api/v1/research/${jobId}/events`, {
+    headers,
+    signal,
+  })
+  if (!resp.ok || !resp.body) {
+    throw new ApiError(resp.status, `SSE stream failed (${resp.status})`)
+  }
+  const reader = resp.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const blocks = buffer.split('\n\n')
+    buffer = blocks.pop() ?? ''
+    for (const block of blocks) {
+      const dataLine = block
+        .split('\n')
+        .find((line) => line.startsWith('data: '))
+      if (!dataLine) continue
+      try {
+        const parsed = JSON.parse(dataLine.slice(6)) as StreamedEvent
+        onEvent(parsed)
+      } catch {
+        // ignore malformed chunk
+      }
+    }
+  }
 }
 
 export const api = {

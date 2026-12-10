@@ -1,9 +1,19 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import {
+  Bar,
+  BarChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import { api } from '../lib/api'
 import { EmptyState, ErrorBanner, LoadingSkeleton, StatusBadge } from '../components/Ui'
 
 export function OverviewPage() {
+  const [showTable, setShowTable] = useState(false)
   const overview = useQuery({
     queryKey: ['overview'],
     queryFn: api.overview,
@@ -26,7 +36,6 @@ export function OverviewPage() {
   }
 
   const data = overview.data!
-  const maxDaily = Math.max(1, ...data.daily_series.map((d) => d.leads))
 
   return (
     <div className="space-y-6">
@@ -34,7 +43,7 @@ export function OverviewPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
         <Link
           to="/leads"
-          className="rounded-md bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800 dark:bg-sky-700"
+          className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 dark:bg-sky-700"
         >
           Submit Lead
         </Link>
@@ -42,61 +51,93 @@ export function OverviewPage() {
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
         {[
-          { label: 'Total Leads', value: data.total_leads },
-          { label: 'Completed', value: data.completed },
-          { label: 'Pending', value: data.pending },
-          { label: 'Needs Review', value: data.needs_review },
-          { label: 'High Opportunity', value: data.high_opportunity },
+          { label: 'Total Leads', value: data.total_leads, to: '/leads' },
+          { label: 'Completed', value: data.completed, to: '/leads' },
+          { label: 'Pending', value: data.pending, to: '/leads' },
+          { label: 'Needs Review', value: data.needs_review, to: '/risk' },
+          { label: 'High Opportunity', value: data.high_opportunity, to: '/opportunities' },
         ].map((kpi) => (
-          <div
+          <Link
             key={kpi.label}
-            className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+            to={kpi.to}
+            className="rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-sky-400 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-sky-700"
           >
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
               {kpi.label}
             </div>
-            <div className="mt-1 text-2xl font-semibold">{kpi.value}</div>
-          </div>
+            <div className="tabular-nums mt-1 text-2xl font-semibold">{kpi.value}</div>
+          </Link>
         ))}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <h2 className="text-sm font-semibold">Daily Lead Intake</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Daily Lead Intake</h2>
+            {data.daily_series.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowTable(!showTable)}
+                className="text-xs font-medium text-sky-700 hover:underline dark:text-sky-400"
+              >
+                {showTable ? 'Show chart' : 'View table'}
+              </button>
+            )}
+          </div>
           {data.daily_series.length === 0 ? (
             <p className="mt-4 text-xs text-slate-500">No intake activity recorded yet.</p>
+          ) : showTable ? (
+            <table className="mt-3 w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800">
+                  <th className="py-1.5">Day</th>
+                  <th className="py-1.5 text-right">Leads</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.daily_series.map((pt) => (
+                  <tr key={pt.day} className="border-b border-slate-100 dark:border-slate-800/60">
+                    <td className="py-1.5">{pt.day}</td>
+                    <td className="tabular-nums py-1.5 text-right font-medium">{pt.leads}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           ) : (
-            <div className="mt-4 flex h-36 items-end gap-2" role="img" aria-label="Daily lead intake chart">
-              {data.daily_series.map((pt) => (
-                <div key={pt.day} className="flex flex-1 flex-col items-center gap-1">
-                  <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                    {pt.leads}
-                  </span>
-                  <div
-                    className="w-full rounded-t bg-sky-700 dark:bg-sky-500"
-                    style={{ height: `${Math.max(8, Math.round((pt.leads / maxDaily) * 96))}px` }}
-                    title={`${pt.day}: ${pt.leads} leads`}
-                  />
-                  <span className="text-[10px] text-slate-500">{pt.day.slice(5)}</span>
-                </div>
-              ))}
+            <div className="mt-4 h-44 w-full" aria-label="Daily lead intake chart">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.daily_series}>
+                  <XAxis dataKey="day" tick={{ fontSize: 11 }} tickFormatter={(v: string) => v.slice(5)} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} width={28} />
+                  <Tooltip />
+                  <Bar dataKey="leads" fill="#0369a1" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           )}
         </section>
 
         <section className="rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <h2 className="text-sm font-semibold">Quota Snapshot</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Quota Snapshot</h2>
+            <Link
+              to="/providers"
+              className="text-xs font-medium text-sky-700 hover:underline dark:text-sky-400"
+            >
+              Details
+            </Link>
+          </div>
           {usage.isError || !usage.data ? (
             <p className="mt-4 text-xs text-slate-500">Quota telemetry unavailable.</p>
           ) : (
-            <div className="mt-3 space-y-2 text-sm">
+            <div className="mt-3 space-y-2.5 text-xs">
               {usage.data.map((row) => (
                 <div
                   key={row.provider}
                   className="flex items-center justify-between border-b border-slate-100 py-1.5 last:border-0 dark:border-slate-800"
                 >
-                  <span className="font-medium capitalize">{row.provider}</span>
-                  <span className="text-xs text-slate-600 dark:text-slate-300">
+                  <span className="font-medium capitalize text-sm">{row.provider}</span>
+                  <span className="tabular-nums text-slate-600 dark:text-slate-300">
                     Used {row.used} / {row.monthly_limit} (Remaining {row.remaining})
                   </span>
                 </div>
@@ -130,12 +171,12 @@ export function OverviewPage() {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {data.recent_jobs.map((job) => (
-                  <tr key={job.job_id}>
+                  <tr key={job.job_id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="px-4 py-2.5 font-medium">{job.company_name}</td>
                     <td className="px-4 py-2.5">
                       <StatusBadge status={job.status} />
                     </td>
-                    <td className="px-4 py-2.5 text-xs text-slate-500">
+                    <td className="tabular-nums px-4 py-2.5 text-xs text-slate-500">
                       {new Date(job.created_at).toLocaleString()}
                     </td>
                     <td className="px-4 py-2.5 text-xs space-x-3">
